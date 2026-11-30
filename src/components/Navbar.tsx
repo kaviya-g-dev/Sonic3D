@@ -1,13 +1,25 @@
-import { Award, Heart, Moon, ShoppingBag, Sun, User } from 'lucide-react';
-import { ThemeMode } from '../types';
+import {
+  Award,
+  Heart,
+  LogIn,
+  Moon,
+  ShieldCheck,
+  ShoppingBag,
+  Sun,
+  User,
+} from 'lucide-react';
+import { AuthUser, ThemeMode } from '../types';
 
 interface NavbarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
+  authUser: AuthUser | null;
   cartCount: number;
   wishlistCount: number;
   loyaltyPoints: number;
   orderCount: number;
+  onOpenAuth: () => void;
+  onOpenAdmin: () => void;
   onOpenCart: () => void;
   onOpenWishlist: () => void;
   onOpenProfile: () => void;
@@ -16,10 +28,13 @@ interface NavbarProps {
 export default function Navbar({
   theme,
   onToggleTheme,
+  authUser,
   cartCount,
   wishlistCount,
   loyaltyPoints,
   orderCount,
+  onOpenAuth,
+  onOpenAdmin,
   onOpenCart,
   onOpenWishlist,
   onOpenProfile,
@@ -28,11 +43,11 @@ export default function Navbar({
 
   return (
     <header className="fixed top-0 inset-x-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--surface-nav)] glass-panel-blur transition-colors duration-200">
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 sm:gap-8 px-6 py-3.5 lg:px-10">
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 sm:gap-8 px-4 sm:px-6 py-3.5 lg:px-10">
         {/* Zone 1: Single-element wordmark */}
         <a
           href="#showcase"
-          className="font-display text-lg font-bold tracking-[0.2em] text-[var(--text-primary)] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-sm"
+          className="font-display text-base sm:text-lg font-bold tracking-[0.2em] text-[var(--text-primary)] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-sm"
         >
           VALENCE
         </a>
@@ -68,8 +83,8 @@ export default function Navbar({
           </a>
         </nav>
 
-        {/* Zone 3: Theme Toggle, Loyalty Points Readout, Profile, Wishlist & Cart */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* Zone 3: Theme Toggle, Loyalty Points Readout, Auth/Admin, Profile, Wishlist & Cart */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onOpenCart}
@@ -97,7 +112,7 @@ export default function Navbar({
             aria-pressed={!isDark}
             aria-label={isDark ? 'Switch to Studio White light theme' : 'Switch to Dark Studio theme'}
             title={isDark ? 'Switch to Studio White theme' : 'Switch to Dark theme'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control-muted)] px-2.5 sm:px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control-muted)] px-2 sm:px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 whitespace-nowrap shrink-0 cursor-pointer"
           >
             {isDark ? (
               <>
@@ -112,14 +127,40 @@ export default function Navbar({
             )}
           </button>
 
+          {!authUser && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              aria-label="Sign in or create account"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-600/30 bg-cyan-600/10 px-2.5 sm:px-3 py-2 text-xs font-medium text-cyan-800 transition-colors duration-150 hover:bg-cyan-600/20 dark:border-cyan-400/30 dark:bg-cyan-400/10 dark:text-cyan-200 dark:hover:bg-cyan-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Sign In</span>
+            </button>
+          )}
+
+          {authUser?.role === 'admin' && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              aria-label="Open owner admin dashboard"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-600/35 bg-cyan-600/15 px-2.5 sm:px-3 py-2 text-xs font-semibold text-cyan-900 transition-colors duration-150 hover:bg-cyan-600/25 dark:border-cyan-400/40 dark:bg-cyan-400/15 dark:text-cyan-200 dark:hover:bg-cyan-400/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Admin</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenProfile}
             aria-label={`Open user profile and orders, ${orderCount} orders`}
-            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control-muted)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 sm:gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control-muted)] px-2.5 sm:px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <User className="h-3.5 w-3.5 text-[var(--text-secondary)]" aria-hidden="true" />
-            <span className="hidden sm:inline">Profile</span>
+            <span className="hidden sm:inline">
+              {authUser ? authUser.name.split(' ')[0] : 'Profile'}
+            </span>
             {orderCount > 0 && (
               <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300">
                 ({orderCount})

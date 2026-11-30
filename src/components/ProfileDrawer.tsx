@@ -5,18 +5,22 @@ import {
   AlertCircle,
   Check,
   Heart,
+  LogIn,
+  LogOut,
   Package,
+  ShieldCheck,
   ShoppingBag,
   User,
   X,
 } from 'lucide-react';
-import { OrderConfirmation, ReferralRecord, UserProfile } from '../types';
+import { AuthUser, OrderConfirmation, ReferralRecord, UserProfile } from '../types';
 import { formatMoney } from '../utils/pricing';
 import AccountActivityTab from './AccountActivityTab';
 import ReferralCard from './ReferralCard';
 
 interface ProfileDrawerProps {
   isOpen: boolean;
+  authUser: AuthUser | null;
   profile: UserProfile;
   wishlistCount: number;
   cartCount: number;
@@ -24,6 +28,9 @@ interface ProfileDrawerProps {
   referralCode: string;
   referrals: ReferralRecord[];
   onClose: () => void;
+  onOpenAuth: () => void;
+  onLogout: () => void;
+  onOpenAdmin: () => void;
   onUpdateProfile: (next: UserProfile) => void;
   onOpenWishlist: () => void;
   onOpenCart: () => void;
@@ -38,6 +45,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function ProfileDrawer({
   isOpen,
+  authUser,
   profile,
   wishlistCount,
   cartCount,
@@ -45,6 +53,9 @@ export default function ProfileDrawer({
   referralCode,
   referrals,
   onClose,
+  onOpenAuth,
+  onLogout,
+  onOpenAdmin,
   onUpdateProfile,
   onOpenWishlist,
   onOpenCart,
@@ -206,6 +217,70 @@ export default function ProfileDrawer({
                 <AccountActivityTab orders={orders} referrals={referrals} />
               ) : (
                 <>
+              {/* Account Session Banner */}
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5">
+                {authUser ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+                        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {authUser.role === 'admin' ? 'Store Owner · Admin' : 'Verified Customer'}
+                        </span>
+                      </span>
+                      <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
+                        Orders &amp; profile synced persistently
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {authUser.role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenAdmin();
+                          }}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3 text-xs font-semibold text-[var(--cta-text)] transition-colors hover:bg-[var(--cta-bg-hover)] cursor-pointer"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Dashboard</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={onLogout}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+                      >
+                        <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        Guest Session
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                        Sign in or create an account to persist orders or access Admin
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenAuth();
+                      }}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3 text-xs font-semibold text-[var(--cta-text)] transition-colors hover:bg-[var(--cta-bg-hover)] cursor-pointer"
+                    >
+                      <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Sign In</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {/* Quick Activity Counts */}
               <div className="grid grid-cols-3 gap-2.5">
                 <button
@@ -283,9 +358,11 @@ export default function ProfileDrawer({
                     id="profile-details-heading"
                     className="font-display text-sm font-semibold text-[var(--text-primary)]"
                   >
-                    Guest Profile
+                    {authUser ? 'Account Profile' : 'Guest Profile'}
                   </h3>
-                  <span className="text-[11px] text-[var(--text-muted)]">Demo Session</span>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    {authUser ? 'Saved to Account' : 'Demo Session'}
+                  </span>
                 </div>
 
                 <form noValidate onSubmit={handleSave} className="mt-3.5 space-y-3">
@@ -350,7 +427,7 @@ export default function ProfileDrawer({
                       </span>
                     ) : (
                       <span className="text-[11px] text-[var(--text-muted)]">
-                        Stored locally for this browser
+                        {authUser ? 'Synced to your Valence account' : 'Stored locally for this browser'}
                       </span>
                     )}
                     <button

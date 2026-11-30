@@ -1,10 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowUpDown, Heart, Search, X } from 'lucide-react';
-import { PRODUCTS } from '../data/catalog';
 import { Product, ProductEdition, SortOption } from '../types';
 import TiltProductCard from './TiltProductCard';
 
 interface ProductGridProps {
+  products: Product[];
   wishlistIds: string[];
   compareIds: string[];
   onToggleWishlist: (product: Product) => void;
@@ -23,6 +23,7 @@ const EDITIONS: ProductEdition[] = [
 ];
 
 export default function ProductGrid({
+  products,
   wishlistIds,
   compareIds,
   onToggleWishlist,
@@ -41,7 +42,7 @@ export default function ProductGrid({
   const visibleProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    const filtered = PRODUCTS.filter((product) => {
+    const filtered = products.filter((product) => {
       if (selectedEdition !== 'All' && product.edition !== selectedEdition) {
         return false;
       }
@@ -69,7 +70,7 @@ export default function ProductGrid({
       filtered.sort((a, b) => b.price - a.price);
     }
     return filtered;
-  }, [selectedEdition, sortBy, searchQuery]);
+  }, [products, selectedEdition, sortBy, searchQuery]);
 
   const hasActiveFilters = selectedEdition !== 'All' || searchQuery.trim().length > 0;
 

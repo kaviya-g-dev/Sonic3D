@@ -13,6 +13,17 @@ export type AudioEnvironmentMode =
   | 'coffee-shop'
   | 'rainy-day';
 
+export type UserRole = 'customer' | 'admin';
+
+export type OrderStatus = 'Pending' | 'Processing' | 'Shipped' | 'Delivered';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+}
+
 export interface HeadphoneFinish {
   id: FinishId;
   name: string;
@@ -79,6 +90,7 @@ export interface Product {
   finishes?: string[];
   linked3DFinishId?: FinishId;
   availability: 'In Stock' | 'Limited';
+  stock?: number;
   tags: string[];
   rating: number;
   reviewCount: number;
@@ -116,7 +128,10 @@ export interface OrderConfirmation {
   total: number;
   loyaltyPoints: number;
   placedAt: string;
-  status: string;
+  status: OrderStatus | string;
+  customerName?: string;
+  customerEmail?: string;
+  userId?: string;
 }
 
 export interface UserProfile {

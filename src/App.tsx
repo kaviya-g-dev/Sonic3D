@@ -17,13 +17,19 @@ import ComparisonBar from './components/ComparisonBar';
 import ComparisonModal from './components/ComparisonModal';
 import MobileQuickBuy from './components/MobileQuickBuy';
 import ProductShareModal, { ShareTarget } from './components/ProductShareModal';
+import AuthModal from './components/AuthModal';
+import AdminDashboardModal from './components/AdminDashboardModal';
 import { HEADPHONE_FINISHES, PRODUCTS, VARIANT_SWATCH_HEX } from './data/catalog';
 import {
   AudioEnvironmentMode,
+  AuthUser,
   CartItem,
   FinishId,
   OrderConfirmation,
+  OrderStatus,
   Product,
+  ProductCategory,
+  ProductEdition,
   ReferralRecord,
   ThemeMode,
   UserProfile,
@@ -32,6 +38,18 @@ import {
 import { calculateCartTotals } from './utils/pricing';
 import { soundscapeEngine } from './utils/soundscape';
 import { generateReferralCode, REFERRAL_BONUS_POINTS } from './utils/referral';
+import {
+  createStoreProduct,
+  fetchAdminOrders,
+  fetchCatalogProducts,
+  fetchMyOrders,
+  fetchSessionUser,
+  logoutSession,
+  submitOrder,
+  updateAccountProfile,
+  updateAdminOrderStatus,
+  updateStoreProduct,
+} from './utils/api';
 
 const WISHLIST_STORAGE_KEY = 'valence_wishlist_items';
 const PROFILE_STORAGE_KEY = 'valence_user_profile';
@@ -39,6 +57,7 @@ const THEME_STORAGE_KEY = 'valence_theme';
 const REFERRAL_CODE_STORAGE_KEY = 'valence_referral_code';
 const REFERRALS_STORAGE_KEY = 'valence_referrals_list';
 const RECENTLY_VIEWED_STORAGE_KEY = 'valence_recently_viewed_ids';
+const GUEST_ORDERS_STORAGE_KEY = 'valence_guest_orders';
 
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -83,7 +102,23 @@ export default function App() {
       return fallback;
     }
   });
-  const [sessionOrders, setSessionOrders] = useState<OrderConfirmation[]>([]);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>(PRODUCTS);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [adminDashboardOpen, setAdminDashboardOpen] = useState(false);
+  const [accountOrders, setAccountOrders] = useState<OrderConfirmation[]>([]);
+  const [adminOrders, setAdminOrders] = useState<OrderConfirmation[]>([]);
+  const [guestOrders, setGuestOrders] = useState<OrderConfirmation[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(GUEST_ORDERS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [referralCode, setReferralCode] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -190,6 +225,57 @@ export default function App() {
     }
   }, [recentlyViewedIds]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        GUEST_ORDERS_STORAGE_KEY,
+        JSON.stringify(guestOrders)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [guestOrders]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchCatalogProducts()
+      .then((res) => {
+        if (!cancelled && Array.isArray(res.products) && res.products.length > 0) {
+          setCatalogProducts(res.products);
+        }
+      })
+      .catch(() => {
+        // Retain static fallback catalog if server is unavailable
+      });
+
+    void fetchSessionUser()
+      .then((res) => {
+        if (cancelled || !res.user) return;
+        const restoredUser = res.user;
+        setAuthUser(restoredUser);
+        setUserProfile({ name: restoredUser.name, email: restoredUser.email });
+        void fetchMyOrders(null)
+          .then((orderRes) => {
+            if (!cancelled) setAccountOrders(orderRes.orders);
+          })
+          .catch(() => {});
+        if (restoredUser.role === 'admin') {
+          void fetchAdminOrders(null)
+            .then((adminRes) => {
+              if (!cancelled) setAdminOrders(adminRes.orders);
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {
+        // Ignore when running without backend
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const showToast = useCallback(
     (message: string, actionLabel?: string, actionTab?: DrawerTab) => {
       if (toastTimerRef.current) {
@@ -221,7 +307,7 @@ export default function App() {
     }
     const sharedProductId = params.get('product');
     if (sharedProductId) {
-      const matched = PRODUCTS.find((p) => p.id === sharedProductId);
+      const matched = catalogProducts.find((p) => p.id === sharedProductId);
       if (matched) {
         handleOpenQuickView(matched);
         if (matched.linked3DFinishId) {
@@ -229,7 +315,7 @@ export default function App() {
         }
       }
     }
-  }, [handleOpenQuickView, showToast]);
+  }, [catalogProducts, handleOpenQuickView, showToast]);
 
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -333,7 +419,8 @@ export default function App() {
   const handleAddFlagship = useCallback(
     (activeFinishId: FinishId) => {
       const finish = HEADPHONE_FINISHES[activeFinishId];
-      const flagship = PRODUCTS[0];
+      const flagship =
+        catalogProducts.find((p) => p.id === 'valence-one') ?? PRODUCTS[0];
       addItemToCart({
         productId: flagship.id,
         name: flagship.name,
@@ -344,7 +431,7 @@ export default function App() {
         quantity: 1,
       });
     },
-    [addItemToCart]
+    [addItemToCart, catalogProducts]
   );
 
   const handleQuickAddProduct = useCallback(
@@ -405,7 +492,7 @@ export default function App() {
 
   const handleSaveForLater = useCallback(
     (item: CartItem) => {
-      const matchedProduct = PRODUCTS.find((p) => p.id === item.productId);
+      const matchedProduct = catalogProducts.find((p) => p.id === item.productId);
       setCartItems((prev) => prev.filter((i) => i.key !== item.key));
       setWishlistItems((prev) => {
         if (prev.some((w) => w.productId === item.productId)) return prev;
@@ -424,7 +511,7 @@ export default function App() {
       });
       showToast(`Saved ${item.name} to wishlist`, 'View Wishlist', 'wishlist');
     },
-    [showToast]
+    [catalogProducts, showToast]
   );
 
   const handleMoveWishlistToCart = useCallback(
@@ -482,6 +569,61 @@ export default function App() {
     setCompareModalOpen(false);
   }, []);
 
+  const handleAuthenticated = useCallback(
+    (token: string, user: AuthUser) => {
+      setAuthToken(token);
+      setAuthUser(user);
+      setUserProfile({ name: user.name, email: user.email });
+      showToast(
+        user.role === 'admin'
+          ? `Signed in as Store Owner (${user.email})`
+          : `Welcome back, ${user.name}`
+      );
+
+      void fetchMyOrders(token)
+        .then((res) => setAccountOrders(res.orders))
+        .catch(() => {});
+
+      if (user.role === 'admin') {
+        setAdminDashboardOpen(true);
+        void fetchAdminOrders(token)
+          .then((res) => setAdminOrders(res.orders))
+          .catch(() => {});
+      }
+    },
+    [showToast]
+  );
+
+  const handleLogout = useCallback(() => {
+    void logoutSession(authToken).catch(() => {});
+    setAuthToken(null);
+    setAuthUser(null);
+    setAccountOrders([]);
+    setAdminOrders([]);
+    setAdminDashboardOpen(false);
+    setUserProfile({ name: 'Guest Listener', email: 'guest@valence.audio' });
+    showToast('Signed out of account');
+  }, [authToken, showToast]);
+
+  const handleUpdateUserProfile = useCallback(
+    (next: UserProfile) => {
+      setUserProfile(next);
+      if (authUser) {
+        void updateAccountProfile(authToken, next)
+          .then((res) => {
+            setAuthUser(res.user);
+            showToast('Account profile saved persistently');
+          })
+          .catch((err) => {
+            showToast(err instanceof Error ? err.message : 'Unable to save profile');
+          });
+      } else {
+        showToast('Profile details updated');
+      }
+    },
+    [authToken, authUser, showToast]
+  );
+
   const handlePlaceOrder = useCallback(
     (summary: {
       subtotal: number;
@@ -490,32 +632,126 @@ export default function App() {
       total: number;
       loyaltyPoints: number;
     }) => {
-      const randomNum = Math.floor(100000 + Math.random() * 900000);
-      const orderId = `VL-${randomNum}`;
+      const itemsSnapshot = [...cartItems];
+      const fallbackId = `VL-${Math.floor(100000 + Math.random() * 900000)}`;
       const placedAt = new Date().toLocaleTimeString([], {
         hour: '2-digit',
         minute: '2-digit',
       });
 
-      const orderRecord: OrderConfirmation = {
-        orderId,
-        items: cartItems,
+      const optimisticOrder: OrderConfirmation = {
+        orderId: fallbackId,
+        userId: authUser?.id,
+        customerName: authUser?.name || userProfile.name,
+        customerEmail: authUser?.email || userProfile.email,
+        items: itemsSnapshot,
         subtotal: summary.subtotal,
         tax: summary.tax,
         shipping: summary.shipping,
         total: summary.total,
         loyaltyPoints: summary.loyaltyPoints,
         placedAt,
-        status: 'Confirmed · Preparing Dispatch',
+        status: 'Pending',
       };
 
-      setConfirmedOrder(orderRecord);
-      setSessionOrders((prev) => [orderRecord, ...prev]);
       setCartItems([]);
       setCartOpen(false);
-      showToast(`Order ${orderId} confirmed · +${summary.loyaltyPoints.toLocaleString()} pts`);
+
+      void submitOrder(authToken, {
+        items: itemsSnapshot,
+        subtotal: summary.subtotal,
+        tax: summary.tax,
+        shipping: summary.shipping,
+        total: summary.total,
+        loyaltyPoints: summary.loyaltyPoints,
+        customerName: authUser?.name || userProfile.name,
+        customerEmail: authUser?.email || userProfile.email,
+      })
+        .then((res) => {
+          const savedOrder = res.order;
+          setConfirmedOrder(savedOrder);
+          if (authUser) {
+            setAccountOrders((prev) => [savedOrder, ...prev]);
+          } else {
+            setGuestOrders((prev) => [savedOrder, ...prev]);
+          }
+          if (authUser?.role === 'admin') {
+            setAdminOrders((prev) => [savedOrder, ...prev]);
+          }
+          void fetchCatalogProducts()
+            .then((prodRes) => {
+              if (Array.isArray(prodRes.products) && prodRes.products.length > 0) {
+                setCatalogProducts(prodRes.products);
+              }
+            })
+            .catch(() => {});
+          showToast(
+            `Order ${savedOrder.orderId} confirmed · +${savedOrder.loyaltyPoints.toLocaleString()} pts`
+          );
+        })
+        .catch(() => {
+          setConfirmedOrder(optimisticOrder);
+          if (authUser) {
+            setAccountOrders((prev) => [optimisticOrder, ...prev]);
+          } else {
+            setGuestOrders((prev) => [optimisticOrder, ...prev]);
+          }
+          showToast(
+            `Order ${optimisticOrder.orderId} confirmed · +${summary.loyaltyPoints.toLocaleString()} pts`
+          );
+        });
     },
-    [cartItems, showToast]
+    [authToken, authUser, cartItems, showToast, userProfile.email, userProfile.name]
+  );
+
+  const handleAdminUpdateOrderStatus = useCallback(
+    async (orderId: string, status: OrderStatus) => {
+      if (authUser?.role !== 'admin') return;
+      const res = await updateAdminOrderStatus(authToken, orderId, status);
+      setAdminOrders((prev) =>
+        prev.map((o) => (o.orderId === orderId ? res.order : o))
+      );
+      setAccountOrders((prev) =>
+        prev.map((o) => (o.orderId === orderId ? res.order : o))
+      );
+      showToast(`Order ${orderId} updated to ${status}`);
+    },
+    [authToken, authUser, showToast]
+  );
+
+  const handleAdminUpdateProduct = useCallback(
+    async (
+      productId: string,
+      updates: { price: number; stock: number; availability: 'In Stock' | 'Limited' }
+    ) => {
+      if (authUser?.role !== 'admin') return;
+      const res = await updateStoreProduct(authToken, productId, updates);
+      setCatalogProducts((prev) =>
+        prev.map((p) => (p.id === productId ? res.product : p))
+      );
+      showToast(`Updated ${res.product.name}`);
+    },
+    [authToken, authUser, showToast]
+  );
+
+  const handleAdminCreateProduct = useCallback(
+    async (input: {
+      name: string;
+      category: Exclude<ProductCategory, 'All'>;
+      edition: Exclude<ProductEdition, 'All'>;
+      tagline: string;
+      price: number;
+      stock: number;
+      availability: 'In Stock' | 'Limited';
+      description: string;
+      image: string;
+    }) => {
+      if (authUser?.role !== 'admin') return;
+      const res = await createStoreProduct(authToken, input);
+      setCatalogProducts((prev) => [res.product, ...prev]);
+      showToast(`Published ${res.product.name} to catalog`);
+    },
+    [authToken, authUser, showToast]
   );
 
   const wishlistIds = useMemo(
@@ -526,10 +762,12 @@ export default function App() {
   const comparedProducts = useMemo(
     () =>
       compareIds
-        .map((id) => PRODUCTS.find((p) => p.id === id))
+        .map((id) => catalogProducts.find((p) => p.id === id))
         .filter((p): p is Product => Boolean(p)),
-    [compareIds]
+    [catalogProducts, compareIds]
   );
+
+  const displayedOrders = authUser ? accountOrders : guestOrders;
 
   const handleRegenerateReferralCode = useCallback(() => {
     const nextCode = generateReferralCode(userProfile.name, Date.now());
@@ -607,10 +845,10 @@ export default function App() {
   const recentlyViewedProducts = useMemo(
     () =>
       recentlyViewedIds
-        .map((id) => PRODUCTS.find((p) => p.id === id))
+        .map((id) => catalogProducts.find((p) => p.id === id))
         .filter((p): p is Product => Boolean(p))
         .slice(0, 5),
-    [recentlyViewedIds]
+    [catalogProducts, recentlyViewedIds]
   );
 
   const handleClearRecentlyViewed = useCallback(() => {
@@ -627,10 +865,22 @@ export default function App() {
       <Navbar
         theme={theme}
         onToggleTheme={handleToggleTheme}
+        authUser={authUser}
         cartCount={cartTotals.totalCount}
         wishlistCount={wishlistItems.length}
         loyaltyPoints={cartTotals.loyaltyPoints + referralBonusPoints}
-        orderCount={sessionOrders.length}
+        orderCount={displayedOrders.length}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenAdmin={() => {
+          if (authUser?.role === 'admin') {
+            void fetchAdminOrders(authToken)
+              .then((res) => setAdminOrders(res.orders))
+              .catch(() => {});
+            setAdminDashboardOpen(true);
+          } else {
+            setAuthModalOpen(true);
+          }
+        }}
         onOpenCart={() => {
           setDrawerTab('cart');
           setCartOpen(true);
@@ -654,6 +904,7 @@ export default function App() {
         <EngineeringStrip />
 
         <ProductGrid
+          products={catalogProducts}
           wishlistIds={wishlistIds}
           compareIds={compareIds}
           onToggleWishlist={(p) => handleToggleWishlist(p)}
@@ -715,17 +966,25 @@ export default function App() {
 
       <ProfileDrawer
         isOpen={profileOpen}
+        authUser={authUser}
         profile={userProfile}
         wishlistCount={wishlistItems.length}
         cartCount={cartTotals.totalCount}
-        orders={sessionOrders}
+        orders={displayedOrders}
         referralCode={referralCode}
         referrals={referrals}
         onClose={() => setProfileOpen(false)}
-        onUpdateProfile={(next) => {
-          setUserProfile(next);
-          showToast('Profile details updated');
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onLogout={handleLogout}
+        onOpenAdmin={() => {
+          if (authUser?.role === 'admin') {
+            void fetchAdminOrders(authToken)
+              .then((res) => setAdminOrders(res.orders))
+              .catch(() => {});
+            setAdminDashboardOpen(true);
+          }
         }}
+        onUpdateProfile={handleUpdateUserProfile}
         onOpenWishlist={() => {
           setDrawerTab('wishlist');
           setCartOpen(true);
@@ -739,6 +998,23 @@ export default function App() {
         onSendReferralInvite={handleSendReferralInvite}
         onCompleteReferralSignup={handleCompleteReferralSignup}
         onSimulateReferralSignup={handleSimulateReferralSignup}
+      />
+
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={handleAuthenticated}
+      />
+
+      <AdminDashboardModal
+        isOpen={adminDashboardOpen && authUser?.role === 'admin'}
+        ownerEmail={authUser?.email || 'owner@valence.audio'}
+        orders={adminOrders}
+        products={catalogProducts}
+        onClose={() => setAdminDashboardOpen(false)}
+        onUpdateOrderStatus={handleAdminUpdateOrderStatus}
+        onUpdateProduct={handleAdminUpdateProduct}
+        onCreateProduct={handleAdminCreateProduct}
       />
 
       <ComparisonBar
@@ -767,6 +1043,8 @@ export default function App() {
         hidden={
           cartOpen ||
           profileOpen ||
+          authModalOpen ||
+          adminDashboardOpen ||
           Boolean(quickViewProduct) ||
           Boolean(shareTarget) ||
           compareModalOpen ||

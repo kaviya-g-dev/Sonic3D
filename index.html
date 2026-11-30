@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Valence Audio — Precision Wireless Studio Headphones</title>
+    <meta
+      name="description"
+      content="Explore Valence One flagship wireless headphones in interactive 3D. Customize anodized finishes in real time, inspect exploded acoustic drivers, and shop the collection."
+    />
+    <meta property="og:title" content="Valence Audio — Precision Wireless Studio Headphones" />
+    <meta
+      property="og:description"
+      content="Interactive 3D headphone customizer, exploded acoustic engineering view, and studio audio collection."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('valence_theme');
+          if (saved === 'light') {
+            document.documentElement.classList.remove('dark');
+          } else {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[var(--surface-page)] text-[var(--text-primary)] antialiased selection:bg-cyan-500/30 selection:text-zinc-950 dark:selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

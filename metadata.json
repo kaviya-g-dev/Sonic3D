@@ -1,0 +1,6 @@
+{
+  "name": "Valence Audio",
+  "description": "Precision wireless studio headphones and acoustic hardware with interactive 3D customizer and exploded acoustic view.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

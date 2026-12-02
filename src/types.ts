@@ -129,6 +129,7 @@ export interface OrderConfirmation {
   loyaltyPoints: number;
   placedAt: string;
   status: OrderStatus | string;
+  selectedFinish?: string;
   customerName?: string;
   customerEmail?: string;
   userId?: string;

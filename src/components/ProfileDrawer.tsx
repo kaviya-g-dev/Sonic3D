@@ -469,50 +469,62 @@ export default function ProfileDrawer({
                   </div>
                 ) : (
                   <ul className="mt-3.5 space-y-3">
-                    {orders.map((order) => (
-                      <li
-                        key={order.orderId}
-                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-semibold text-cyan-700 dark:text-cyan-300 tabular-nums">
-                            {order.orderId}
-                          </span>
-                          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                            {order.status}
-                          </span>
-                        </div>
+                    {orders.map((order) => {
+                      const statusColor =
+                        order.status === 'Delivered'
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : order.status === 'Shipped'
+                            ? 'text-indigo-700 dark:text-indigo-300'
+                            : order.status === 'Processing'
+                              ? 'text-cyan-700 dark:text-cyan-300'
+                              : 'text-amber-700 dark:text-amber-300';
 
-                        <ul className="mt-2.5 divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)] py-1">
-                          {order.items.map((item) => (
-                            <li
-                              key={item.key}
-                              className="flex items-center justify-between gap-3 py-1.5 text-xs"
-                            >
-                              <div className="min-w-0 truncate text-zinc-700 dark:text-zinc-300">
-                                {item.name}{' '}
-                                <span className="text-[var(--text-muted)]">({item.variant})</span>{' '}
-                                <span className="font-mono text-[var(--text-secondary)] tabular-nums">
-                                  ×{item.quantity}
+                      return (
+                        <li
+                          key={order.orderId}
+                          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-semibold text-cyan-700 dark:text-cyan-300 tabular-nums">
+                              {order.orderId}
+                            </span>
+                            <span className={`text-[11px] font-semibold ${statusColor}`}>
+                              {order.status}
+                            </span>
+                          </div>
+
+                          <ul className="mt-2.5 divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)] py-1">
+                            {order.items.map((item) => (
+                              <li
+                                key={item.key}
+                                className="flex items-center justify-between gap-3 py-1.5 text-xs"
+                              >
+                                <div className="min-w-0 truncate text-zinc-700 dark:text-zinc-300">
+                                  {item.name}{' '}
+                                  <span className="text-[var(--text-muted)]">({item.variant})</span>{' '}
+                                  <span className="font-mono text-[var(--text-secondary)] tabular-nums">
+                                    ×{item.quantity}
+                                  </span>
+                                </div>
+                                <span className="font-mono text-[var(--text-primary)] tabular-nums shrink-0">
+                                  {formatMoney(item.price * item.quantity)}
                                 </span>
-                              </div>
-                              <span className="font-mono text-[var(--text-primary)] tabular-nums shrink-0">
-                                {formatMoney(item.price * item.quantity)}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
+                              </li>
+                            ))}
+                          </ul>
 
-                        <div className="mt-2.5 flex items-center justify-between text-xs">
-                          <span className="text-[var(--text-muted)]">
-                            Placed at {order.placedAt} · +{order.loyaltyPoints.toLocaleString()} pts
-                          </span>
-                          <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
-                            {formatMoney(order.total)}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
+                          <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate text-[var(--text-muted)]">
+                              Placed at {order.placedAt}
+                              {order.selectedFinish ? ` · ${order.selectedFinish}` : ''} · +{order.loyaltyPoints.toLocaleString()} pts
+                            </span>
+                            <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums shrink-0">
+                              {formatMoney(order.total)}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </section>

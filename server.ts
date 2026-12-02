@@ -1074,6 +1074,17 @@ async function startServer() {
     res.json({ product });
   });
 
+  app.delete('/api/products/:id', requireAdmin, (req, res) => {
+    const idx = store.products.findIndex((p) => p.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+    store.products.splice(idx, 1);
+    saveStore(store);
+    res.json({ ok: true, id: req.params.id });
+  });
+
   // --- Customer & Admin Orders ---
   app.get('/api/orders', requireAuth, (req: AuthenticatedRequest, res) => {
     const session = req.authSession!;
@@ -1170,11 +1181,17 @@ async function startServer() {
       minute: '2-digit',
     });
 
+    const selectedFinish =
+      typeof req.body?.selectedFinish === 'string' && req.body.selectedFinish.trim()
+        ? req.body.selectedFinish.trim().slice(0, 64)
+        : sanitizedItems[0]?.variant;
+
     const newOrder: OrderConfirmation = {
       orderId,
       userId: session?.userId,
       customerName: customerName.slice(0, 80),
       customerEmail: customerEmail.slice(0, 120),
+      selectedFinish,
       items: sanitizedItems,
       subtotal,
       tax,

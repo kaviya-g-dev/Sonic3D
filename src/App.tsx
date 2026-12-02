@@ -40,12 +40,15 @@ import { soundscapeEngine } from './utils/soundscape';
 import { generateReferralCode, REFERRAL_BONUS_POINTS } from './utils/referral';
 import {
   createStoreProduct,
+  deleteStoreProduct,
   fetchAdminOrders,
   fetchCatalogProducts,
   fetchMyOrders,
   fetchSessionUser,
   logoutSession,
   submitOrder,
+  subscribeToAuthChanges,
+  subscribeToRealtimeUpdates,
   updateAccountProfile,
   updateAdminOrderStatus,
   updateStoreProduct,
@@ -271,10 +274,61 @@ export default function App() {
         // Ignore when running without backend
       });
 
+    const unsubscribeAuth = subscribeToAuthChanges((nextUser) => {
+      if (cancelled) return;
+      if (!nextUser) {
+        setAuthUser(null);
+        setAccountOrders([]);
+        setAdminOrders([]);
+        return;
+      }
+      setAuthUser(nextUser);
+      setUserProfile({ name: nextUser.name, email: nextUser.email });
+      void fetchMyOrders(null)
+        .then((orderRes) => {
+          if (!cancelled) setAccountOrders(orderRes.orders);
+        })
+        .catch(() => {});
+      if (nextUser.role === 'admin') {
+        void fetchAdminOrders(null)
+          .then((adminRes) => {
+            if (!cancelled) setAdminOrders(adminRes.orders);
+          })
+          .catch(() => {});
+      }
+    });
+
     return () => {
       cancelled = true;
+      unsubscribeAuth();
     };
   }, []);
+
+  useEffect(() => {
+    return subscribeToRealtimeUpdates({
+      onProductsChanged: () => {
+        void fetchCatalogProducts()
+          .then((res) => {
+            if (Array.isArray(res.products)) {
+              setCatalogProducts(res.products);
+            }
+          })
+          .catch(() => {});
+      },
+      onOrdersChanged: () => {
+        if (authUser) {
+          void fetchMyOrders(authToken)
+            .then((res) => setAccountOrders(res.orders))
+            .catch(() => {});
+        }
+        if (authUser?.role === 'admin') {
+          void fetchAdminOrders(authToken)
+            .then((res) => setAdminOrders(res.orders))
+            .catch(() => {});
+        }
+      },
+    });
+  }, [authToken, authUser]);
 
   const showToast = useCallback(
     (message: string, actionLabel?: string, actionTab?: DrawerTab) => {
@@ -639,11 +693,14 @@ export default function App() {
         minute: '2-digit',
       });
 
+      const selectedFinishName = HEADPHONE_FINISHES[finishId].name;
+
       const optimisticOrder: OrderConfirmation = {
         orderId: fallbackId,
         userId: authUser?.id,
         customerName: authUser?.name || userProfile.name,
         customerEmail: authUser?.email || userProfile.email,
+        selectedFinish: selectedFinishName,
         items: itemsSnapshot,
         subtotal: summary.subtotal,
         tax: summary.tax,
@@ -664,6 +721,7 @@ export default function App() {
         shipping: summary.shipping,
         total: summary.total,
         loyaltyPoints: summary.loyaltyPoints,
+        selectedFinish: selectedFinishName,
         customerName: authUser?.name || userProfile.name,
         customerEmail: authUser?.email || userProfile.email,
       })
@@ -701,7 +759,7 @@ export default function App() {
           );
         });
     },
-    [authToken, authUser, cartItems, showToast, userProfile.email, userProfile.name]
+    [authToken, authUser, cartItems, finishId, showToast, userProfile.email, userProfile.name]
   );
 
   const handleAdminUpdateOrderStatus = useCallback(
@@ -750,6 +808,17 @@ export default function App() {
       const res = await createStoreProduct(authToken, input);
       setCatalogProducts((prev) => [res.product, ...prev]);
       showToast(`Published ${res.product.name} to catalog`);
+    },
+    [authToken, authUser, showToast]
+  );
+
+  const handleAdminDeleteProduct = useCallback(
+    async (productId: string) => {
+      if (authUser?.role !== 'admin') return;
+      await deleteStoreProduct(authToken, productId);
+      setCatalogProducts((prev) => prev.filter((p) => p.id !== productId));
+      setCompareIds((prev) => prev.filter((id) => id !== productId));
+      showToast('Removed product from catalog');
     },
     [authToken, authUser, showToast]
   );
@@ -1015,6 +1084,7 @@ export default function App() {
         onUpdateOrderStatus={handleAdminUpdateOrderStatus}
         onUpdateProduct={handleAdminUpdateProduct}
         onCreateProduct={handleAdminCreateProduct}
+        onDeleteProduct={handleAdminDeleteProduct}
       />
 
       <ComparisonBar

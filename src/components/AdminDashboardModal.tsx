@@ -8,6 +8,7 @@ import {
   Package,
   Plus,
   ShieldCheck,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -45,6 +46,7 @@ interface AdminDashboardModalProps {
     description: string;
     image: string;
   }) => Promise<void>;
+  onDeleteProduct: (productId: string) => Promise<void>;
 }
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -86,11 +88,13 @@ export default function AdminDashboardModal({
   onUpdateOrderStatus,
   onUpdateProduct,
   onCreateProduct,
+  onDeleteProduct,
 }: AdminDashboardModalProps) {
   const reducedMotion = !!useReducedMotion();
   const [activeTab, setActiveTab] = useState<'orders' | 'products'>('orders');
   const [statusFilter, setStatusFilter] = useState<'All' | OrderStatus>('All');
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Per-product inline edit drafts
   const [drafts, setDrafts] = useState<
@@ -105,6 +109,8 @@ export default function AdminDashboardModal({
   >({});
   const [savingProductId, setSavingProductId] = useState<string | null>(null);
   const [savedProductId, setSavedProductId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
 
   // Add Product Form State
   const [showAddForm, setShowAddForm] = useState(false);
@@ -166,8 +172,11 @@ export default function AdminDashboardModal({
 
   const handleOrderStatusChange = async (orderId: string, nextStatus: OrderStatus) => {
     setBusyOrderId(orderId);
+    setActionError(null);
     try {
       await onUpdateOrderStatus(orderId, nextStatus);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to update order status.');
     } finally {
       setBusyOrderId(null);
     }
@@ -178,9 +187,16 @@ export default function AdminDashboardModal({
     if (!draft) return;
     const parsedPrice = Number(draft.price);
     const parsedStock = Number(draft.stock);
-    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) return;
-    if (!Number.isInteger(parsedStock) || parsedStock < 0) return;
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      setActionError('Price must be greater than $0.');
+      return;
+    }
+    if (!Number.isInteger(parsedStock) || parsedStock < 0) {
+      setActionError('Stock must be a whole number (0 or higher).');
+      return;
+    }
 
+    setActionError(null);
     setSavingProductId(productId);
     try {
       await onUpdateProduct(productId, {
@@ -192,8 +208,23 @@ export default function AdminDashboardModal({
       window.setTimeout(() => {
         setSavedProductId((curr) => (curr === productId ? null : curr));
       }, 1800);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to save product.');
     } finally {
       setSavingProductId(null);
+    }
+  };
+
+  const handleConfirmDelete = async (productId: string) => {
+    setActionError(null);
+    setDeletingProductId(productId);
+    try {
+      await onDeleteProduct(productId);
+      setConfirmDeleteId(null);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to delete product.');
+    } finally {
+      setDeletingProductId(null);
     }
   };
 
@@ -366,6 +397,26 @@ export default function AdminDashboardModal({
 
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto p-6">
+              {actionError && (
+                <div
+                  role="alert"
+                  className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300"
+                >
+                  <span className="flex items-center gap-2">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{actionError}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActionError(null)}
+                    aria-label="Dismiss error"
+                    className="cursor-pointer opacity-80 hover:opacity-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
               {activeTab === 'orders' ? (
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -423,7 +474,8 @@ export default function AdminDashboardModal({
                                   .join(', ')}
                               </p>
                               <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                                Placed {order.placedAt} · Total{' '}
+                                Placed {order.placedAt}
+                                {order.selectedFinish ? ` · 3D Finish: ${order.selectedFinish}` : ''} · Total{' '}
                                 <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
                                   {formatMoney(order.total)}
                                 </span>
@@ -803,6 +855,36 @@ export default function AdminDashboardModal({
                                 <span>{isSaving ? 'Saving...' : 'Save'}</span>
                               )}
                             </button>
+
+                            {confirmDeleteId === product.id ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={deletingProductId === product.id}
+                                  onClick={() => void handleConfirmDelete(product.id)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-rose-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-rose-500 cursor-pointer disabled:opacity-50"
+                                >
+                                  {deletingProductId === product.id ? 'Removing...' : 'Confirm'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="inline-flex h-8 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control)] px-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(product.id)}
+                                aria-label={`Delete ${product.name}`}
+                                title="Delete product"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control)] text-[var(--text-muted)] transition-colors hover:border-rose-500/40 hover:text-rose-600 dark:hover:text-rose-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       );

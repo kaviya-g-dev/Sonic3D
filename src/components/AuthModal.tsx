@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
+  CheckCircle2,
   KeyRound,
   Lock,
   ShieldCheck,
@@ -34,12 +35,14 @@ export default function AuthModal({
   const reducedMotion = !!useReducedMotion();
   const [roleTab, setRoleTab] = useState<'customer' | 'admin'>('customer');
   const [customerMode, setCustomerMode] = useState<'login' | 'signup'>('login');
+  const [adminMode, setAdminMode] = useState<'login' | 'signup'>('login');
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const [adminStatus, setAdminStatus] = useState<AdminAuthStatus>({
+    supabaseEnabled: false,
     adminClaimed: false,
     envAdminConfigured: false,
     ownerEmail: 'owner@valence.audio',
@@ -50,10 +53,12 @@ export default function AuthModal({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
+    setInfoNotice(null);
     setPassword('');
     setAdminPassword('');
     void fetchAuthStatus()
@@ -78,12 +83,20 @@ export default function AuthModal({
   const handleCustomerSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+    setInfoNotice(null);
     setLoading(true);
     try {
       const res =
         customerMode === 'signup'
           ? await signupCustomer({ name, email, password })
           : await loginWithPassword({ email, password, role: 'customer' });
+      if (res.requiresEmailConfirmation) {
+        setInfoNotice(
+          `Account created for ${res.user.email}. Check your inbox to confirm your email, then sign in.`
+        );
+        setCustomerMode('login');
+        return;
+      }
       onAuthenticated(res.token, res.user);
       onClose();
     } catch (err) {
@@ -95,6 +108,7 @@ export default function AuthModal({
 
   const handleDemoCustomer = async () => {
     setError(null);
+    setInfoNotice(null);
     setLoading(true);
     try {
       const res = await loginDemoCustomer();
@@ -110,10 +124,26 @@ export default function AuthModal({
   const handleAdminSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+    setInfoNotice(null);
     setLoading(true);
     try {
+      if (adminStatus.supabaseEnabled && adminMode === 'signup') {
+        const res = await signupCustomer({
+          name: adminName || 'Store Owner',
+          email: adminEmail,
+          password: adminPassword,
+        });
+        setInfoNotice(
+          `Account created for ${res.user.email}. To grant Store Owner access, run "update public.profiles set role = 'admin' where email = '${res.user.email}';" in Supabase SQL Editor, then sign in.`
+        );
+        setAdminMode('login');
+        return;
+      }
+
       const needsClaim =
-        !adminStatus.adminClaimed && !adminStatus.envAdminConfigured;
+        !adminStatus.supabaseEnabled &&
+        !adminStatus.adminClaimed &&
+        !adminStatus.envAdminConfigured;
       const res = needsClaim
         ? await claimAdminAccount({
             name: adminName,
@@ -135,7 +165,9 @@ export default function AuthModal({
   };
 
   const needsOwnerClaim =
-    !adminStatus.adminClaimed && !adminStatus.envAdminConfigured;
+    !adminStatus.supabaseEnabled &&
+    !adminStatus.adminClaimed &&
+    !adminStatus.envAdminConfigured;
 
   return (
     <AnimatePresence>
@@ -261,15 +293,17 @@ export default function AuthModal({
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={handleDemoCustomer}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-600/25 bg-cyan-600/10 px-3 py-1.5 text-xs font-medium text-cyan-800 transition-colors hover:bg-cyan-600/20 dark:border-cyan-400/30 dark:bg-cyan-400/10 dark:text-cyan-200 dark:hover:bg-cyan-400/20 cursor-pointer disabled:opacity-50"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Demo Customer</span>
-                  </button>
+                  {!adminStatus.supabaseEnabled && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={handleDemoCustomer}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-600/25 bg-cyan-600/10 px-3 py-1.5 text-xs font-medium text-cyan-800 transition-colors hover:bg-cyan-600/20 dark:border-cyan-400/30 dark:bg-cyan-400/10 dark:text-cyan-200 dark:hover:bg-cyan-400/20 cursor-pointer disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Demo Customer</span>
+                    </button>
+                  )}
                 </div>
 
                 <form noValidate onSubmit={handleCustomerSubmit} className="mt-4 space-y-3">
@@ -329,6 +363,16 @@ export default function AuthModal({
                     />
                   </div>
 
+                  {infoNotice && (
+                    <p
+                      role="status"
+                      className="flex items-start gap-1.5 rounded-lg border border-emerald-600/25 bg-emerald-600/10 p-2.5 text-xs text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-200"
+                    >
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{infoNotice}</span>
+                    </p>
+                  )}
+
                   {error && (
                     <p
                       role="alert"
@@ -358,15 +402,62 @@ export default function AuthModal({
                   </button>
                 </form>
 
-                <p className="mt-3 text-[11px] text-[var(--text-muted)]">
-                  Testing tip: Click <span className="font-medium text-[var(--text-primary)]">Demo Customer</span> above to sign in as{' '}
-                  <span className="font-mono">customer@valence.audio</span> with an existing persistent order.
-                </p>
+                {!adminStatus.supabaseEnabled && (
+                  <p className="mt-3 text-[11px] text-[var(--text-muted)]">
+                    Testing tip: Click <span className="font-medium text-[var(--text-primary)]">Demo Customer</span> above to sign in as{' '}
+                    <span className="font-mono">customer@valence.audio</span> with an existing persistent order.
+                  </p>
+                )}
               </div>
             ) : (
               <div className="mt-5">
+                {adminStatus.supabaseEnabled && (
+                  <div className="mb-3 inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-control-muted)] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminMode('login');
+                        setError(null);
+                      }}
+                      className={`rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        adminMode === 'login'
+                          ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      Owner Sign In
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminMode('signup');
+                        setError(null);
+                      }}
+                      className={`rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        adminMode === 'signup'
+                          ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      Register Owner
+                    </button>
+                  </div>
+                )}
+
                 <div className="rounded-xl border border-cyan-600/25 bg-cyan-600/10 p-3 text-xs text-cyan-900 dark:border-cyan-400/30 dark:bg-cyan-400/10 dark:text-cyan-200">
-                  {needsOwnerClaim ? (
+                  {adminStatus.supabaseEnabled ? (
+                    adminMode === 'signup' ? (
+                      <p>
+                        <span className="font-semibold">Owner Registration:</span> Create your account in Supabase Auth, then set{' '}
+                        <span className="font-mono">role = &apos;admin&apos;</span> in your <span className="font-mono">profiles</span> table.
+                      </p>
+                    ) : (
+                      <p>
+                        <span className="font-semibold">Store Owner Access:</span> Sign in with an account whose role is set to{' '}
+                        <span className="font-mono">admin</span> in your <span className="font-mono">profiles</span> table.
+                      </p>
+                    )
+                  ) : needsOwnerClaim ? (
                     <p>
                       <span className="font-semibold">First-Run Owner Setup:</span> Choose an admin password below to claim the Store Owner account and unlock the Admin Dashboard.
                     </p>
@@ -378,7 +469,7 @@ export default function AuthModal({
                 </div>
 
                 <form noValidate onSubmit={handleAdminSubmit} className="mt-4 space-y-3">
-                  {needsOwnerClaim && (
+                  {(needsOwnerClaim || (adminStatus.supabaseEnabled && adminMode === 'signup')) && (
                     <div>
                       <label
                         htmlFor="auth-admin-name"
@@ -432,6 +523,16 @@ export default function AuthModal({
                     />
                   </div>
 
+                  {infoNotice && (
+                    <p
+                      role="status"
+                      className="flex items-start gap-1.5 rounded-lg border border-emerald-600/25 bg-emerald-600/10 p-2.5 text-xs text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-200"
+                    >
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{infoNotice}</span>
+                    </p>
+                  )}
+
                   {error && (
                     <p
                       role="alert"
@@ -451,9 +552,11 @@ export default function AuthModal({
                     <span>
                       {loading
                         ? 'Verifying...'
-                        : needsOwnerClaim
-                          ? 'Claim Owner Account & Enter Dashboard'
-                          : 'Sign In as Store Owner'}
+                        : adminStatus.supabaseEnabled && adminMode === 'signup'
+                          ? 'Create Owner Account'
+                          : needsOwnerClaim
+                            ? 'Claim Owner Account & Enter Dashboard'
+                            : 'Sign In as Store Owner'}
                     </span>
                   </button>
                 </form>
